@@ -81,6 +81,19 @@ static void msdisp_drm_gem_object_vunmap(struct drm_gem_object *obj, struct iosy
 }
 #endif
 
+static int msdisp_drm_gem_object_mmap(struct drm_gem_object *obj, struct vm_area_struct *vma)
+{
+#if KERNEL_VERSION(6, 6, 0) <= LINUX_VERSION_CODE
+	vm_flags_clear(vma, VM_PFNMAP);
+	vm_flags_set(vma, VM_MIXEDMAP | VM_DONTEXPAND | VM_DONTDUMP);
+#else
+	vma->vm_flags &= ~VM_PFNMAP;
+	vma->vm_flags |= VM_MIXEDMAP | VM_DONTEXPAND | VM_DONTDUMP;
+#endif
+	vma->vm_ops = &msdisp_drm_gem_vm_ops;
+	return 0;
+}
+
 static struct drm_gem_object_funcs gem_obj_funcs = {
 	.free = msdisp_drm_gem_free_object,
 	.pin = msdisp_drm_prime_pin,
@@ -89,6 +102,7 @@ static struct drm_gem_object_funcs gem_obj_funcs = {
 	.vmap = msdisp_drm_gem_object_vmap,
 	.vunmap = msdisp_drm_gem_object_vunmap,
 #endif
+	.mmap = msdisp_drm_gem_object_mmap,
 	.vm_ops = &msdisp_drm_gem_vm_ops,
 	.export = drm_gem_prime_export,
 	.get_sg_table = msdisp_drm_prime_get_sg_table,
@@ -248,6 +262,9 @@ int msdisp_drm_gem_mmap(struct file *filp, struct vm_area_struct *vma)
 	return ret;
 }
 
+static int msdisp_drm_gem_get_pages(struct msdisp_drm_gem_object *obj,
+			      gfp_t gfpmask);
+
 #if KERNEL_VERSION(4, 17, 0) <= LINUX_VERSION_CODE
 vm_fault_t msdisp_drm_gem_fault(struct vm_fault *vmf)
 {
@@ -260,17 +277,31 @@ int msdisp_drm_gem_fault(struct vm_fault *vmf)
 	struct msdisp_drm_gem_object *obj = to_msdisp_drm_bo(vma->vm_private_data);
 	struct page *page;
 	unsigned int page_offset;
+	unsigned int page_count = DIV_ROUND_UP(obj->base.size, PAGE_SIZE);
 	int ret = 0;
 
 	page_offset = (vmf->address - vma->vm_start) >> PAGE_SHIFT;
 
-	if (!obj->pages)
+	mutex_lock(&obj->pages_lock);
+	if (!obj->pages) {
+		ret = msdisp_drm_gem_get_pages(obj, GFP_KERNEL);
+		if (ret) {
+			mutex_unlock(&obj->pages_lock);
+			return ret == -ENOMEM ? VM_FAULT_OOM : VM_FAULT_SIGBUS;
+		}
+		obj->pages_pin_count++;
+	}
+	if (page_offset >= page_count) {
+		mutex_unlock(&obj->pages_lock);
 		return VM_FAULT_SIGBUS;
-
+	}
 	page = obj->pages[page_offset];
+	mutex_unlock(&obj->pages_lock);
+
 	ret = vm_insert_page(vma, vmf->address, page);
 	switch (ret) {
 	case -EAGAIN:
+	case -EBUSY:
 	case 0:
 	case -ERESTARTSYS:
 		return VM_FAULT_NOPAGE;

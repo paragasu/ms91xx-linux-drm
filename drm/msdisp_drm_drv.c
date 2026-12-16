@@ -104,7 +104,8 @@ static void msdisp_drm_disable_vblank(struct drm_device *dev, unsigned int pipe)
 
 static struct drm_driver driver = {
 #if KERNEL_VERSION(5, 4, 0) <= LINUX_VERSION_CODE || defined(EL8)
-	.driver_features = DRIVER_MODESET | DRIVER_GEM | DRIVER_ATOMIC,
+	.driver_features = DRIVER_MODESET | DRIVER_GEM | DRIVER_ATOMIC
+			 | DRIVER_SYNCOBJ | DRIVER_SYNCOBJ_TIMELINE,
 #else
 	.driver_features = DRIVER_MODESET | DRIVER_GEM | DRIVER_PRIME
 			 | DRIVER_ATOMIC,
