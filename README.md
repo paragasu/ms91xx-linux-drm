@@ -12,7 +12,9 @@ These chips power countless **brandless "lightweight" portable USB monitors** an
 **Chinese dual-screen / tri-screen laptop extenders** sold on AliExpress, Temu,
 Amazon, etc., as well as generic **USB 3.0 → HDMI/VGA adapters**.
 
-> ✅ Tested working on **Ubuntu 24.04 (Noble)**, **Ubuntu 26.04 (Resolute)** and **Fedora 44**, **kernels 6.8 → 7.2+**, **GNOME Wayland (46/47)**, **KDE Plasma (Wayland)** and **Hyprland** with brandless dual-screen laptop monitors (MS9132/MS9133 single/dual mode, 1920×1080@60, USB 3 SuperSpeed) — both **mirror** and **extend** modes.
+> ✅ Tested working on **Ubuntu 24.04 (Noble)**, **Ubuntu 26.04 (Resolute)**, **Fedora 44** and **Fedora 45 (COSMIC)**, **kernels 6.8 → 7.3+**, **GNOME Wayland (46/47)**, **KDE Plasma (Wayland)**, **COSMIC (Smithay)** and **Hyprland** with brandless dual-screen laptop monitors (MS9132/MS9133 single/dual mode, 1920×1080@60, USB 3 SuperSpeed) — both **mirror** and **extend** modes.
+>
+> Validated on **Fedora Linux 45 (COSMIC)**, kernel **7.3.4-300.fc45.x86_64**, **ASUS ROG STRIX Z690-I GAMING WIFI** (BIOS 3802): main display **Acer PD163Q** on i915 `DP-2` (1920×1080@60) alongside a MacroSilicon **MS9132** USB display (`345f:9132`, "YC USB Video", EDID also reports **Acer PD163Q**, 1920×1080@60) on `HDMI-A-4` as an extended/rotated output.
 
 ## Is this my device?
 
@@ -141,6 +143,7 @@ compositors silently ignore the device. All fixes are guarded with
 | Linux 7.2 compatibility & DKMS status fix (PR #10): maps `drm_atomic_state` / `drm_atomic_state_alloc` / `clear` / `put` to `drm_atomic_commit*` on ≥ 7.2, replaces namespace-restricted `__kernel_write()` with `kernel_write()`, and fixes `dkms status` version parsing when an entry is in `: added` state | ≥ 7.2 / all |
 | GEM PRIME shmem & object leak fix (PR #11): calls `drm_gem_object_release()` and `kfree(obj)` in `msdisp_drm_gem_free_object()` (`.free` callback) plus `NULL` OOM check in `msdisp_drm_prime_import_sg_table()` — eliminates ~830 MB/day unreclaimable `SUnreclaim` shmem/inode/slab leak under Wayland PRIME dma-buf imports | all |
 | Inactivity suspend/resume blank screen & vblank warning fix (Issue #12): adds custom `atomic_commit_tail` (`modeset_enables` before `commit_planes(DRM_PLANE_COMMIT_ACTIVE_ONLY)` without blocking in `drm_atomic_helper_wait_for_vblanks`), caches scanout frames across async `usb_hal_enable`, forces full-frame upload on re-enable, synchronizes/quiesces the HAL kthread and restores hardware registers across USB suspend/resume, retries transient post-resume HID control transfers, and prevents partial-record `kfifo` misalignment | all |
+| COSMIC/Smithay support: advertises `DRIVER_SYNCOBJ` / `DRIVER_SYNCOBJ_TIMELINE` so syncobj creation no longer fails with `EOPNOTSUPP`; adds a GEM `.mmap` callback and hardens the GEM fault handler (lazy page allocation, page-offset bounds check, `-EBUSY`/error handling) so dma-buf mmap and compositor rendering no longer fail with `EINVAL`/`SIGBUS` | all (tested 7.3.4) |
 
 The protocol/init logic is **untouched** — it is exactly the manufacturer's code.
 
